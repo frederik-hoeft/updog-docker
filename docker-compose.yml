@@ -1,0 +1,7 @@
+services:
+  updog:
+    build:
+      context: .
+    image: updog-docker:latest
+    # tini as PID 1 so Ctrl+C reaches updog and zombies are reaped.
+    init: true

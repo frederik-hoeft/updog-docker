@@ -1,0 +1,104 @@
+name: Docker Build & Run Test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  schedule:
+    - cron: '0 6 1 * *'
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Wrapper syntax and argument contract
+        run: |
+          bash -n updog.sh
+          bash tests/wrapper-contract.sh
+
+      - name: Build Docker image
+        run: docker compose build
+
+      - name: Verify updog --version
+        run: docker run --rm updog-docker:latest updog --version
+
+      - name: Verify updog --help
+        run: docker run --rm updog-docker:latest updog --help
+
+      - name: Wrapper --help does not publish a port
+        run: bash updog.sh --help | grep -q -- '--directory'
+
+      - name: End-to-end serve, download, and upload via updog.sh
+        run: |
+          set -euo pipefail
+          mkdir -p e2e
+          printf 'hello from updog\n' > e2e/hello.txt
+          bash updog.sh -d "$PWD/e2e" -b 127.0.0.1 -p 9090 >e2e/updog.log 2>&1 &
+          pid=$!
+          cleanup() {
+            kill "$pid" 2>/dev/null || true
+            wait "$pid" 2>/dev/null || true
+            ids="$(docker ps -q --filter publish=9090 || true)"
+            if [ -n "$ids" ]; then
+              # shellcheck disable=SC2086
+              docker rm -f $ids >/dev/null
+            fi
+          }
+          trap cleanup EXIT
+
+          ok=0
+          for _ in $(seq 1 45); do
+            if curl -fsS http://127.0.0.1:9090/hello.txt 2>/dev/null | grep -q 'hello from updog'; then
+              ok=1
+              break
+            fi
+            if ! kill -0 "$pid" 2>/dev/null; then
+              echo 'updog.sh exited early' >&2
+              cat e2e/updog.log >&2
+              exit 1
+            fi
+            sleep 1
+          done
+          if [ "$ok" != 1 ]; then
+            echo 'server did not become ready' >&2
+            cat e2e/updog.log >&2
+            exit 1
+          fi
+
+          curl -fsS http://127.0.0.1:9090/ | grep -q "$PWD/e2e"
+          curl -fsS http://127.0.0.1:9090/ | grep -q 'hello.txt'
+
+          printf 'brand-new\n' > /tmp/brand-new.txt
+          curl -fsS -L -e "http://127.0.0.1:9090/" \
+            -F "file=@/tmp/brand-new.txt" \
+            -F "path=${PWD}/e2e" \
+            http://127.0.0.1:9090/upload -o /dev/null
+
+          grep -q 'brand-new' e2e/brand-new.txt
+          test "$(stat -c '%u' e2e/brand-new.txt)" = "$(id -u)"
+
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image to GHCR
+        if: github.event_name != 'pull_request'
+        run: |
+          IMAGE=$(printf 'ghcr.io/%s' "${GITHUB_REPOSITORY}" | tr '[:upper:]' '[:lower:]')
+          DATE=$(date +%Y%m%d)
+          docker tag updog-docker:latest "$IMAGE:latest"
+          docker tag updog-docker:latest "$IMAGE:$DATE"
+          docker push "$IMAGE:latest"
+          docker push "$IMAGE:$DATE"
