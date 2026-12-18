@@ -2,7 +2,7 @@
 
 > **Disclaimer:** Unofficial Docker wrapper around [updog](https://github.com/sc0tfree/updog) by sc0tfree. Not affiliated with or endorsed by the upstream project. The image bundles updog under its own MIT license.
 
-Host wrapper around a containerized [updog](https://github.com/sc0tfree/updog), in the same shape as [openai-whisper-docker](https://github.com/frederik-hoeft/openai-whisper-docker). `updog.sh` parses the normal updog CLI, bind-mounts the directory you asked to serve (and any SSL files), publishes the port on the host, and runs `updog` inside the image. Python dependencies never land on the host.
+Host wrapper around a containerized [updog](https://github.com/sc0tfree/updog). `updog.sh` parses the normal updog CLI, bind-mounts the directory you asked to serve (and any SSL files), publishes the port on the host, and runs `updog` inside the image. Python dependencies never land on the host.
 
 From the host it behaves like a normal updog install:
 
@@ -23,6 +23,9 @@ cd updog-docker
 chmod +x updog.sh
 # optional: expose it as `updog` on your PATH
 sudo ln -sf "$PWD/updog.sh" /usr/local/bin/updog
+# or alias it in your shell, e.g.
+echo "alias updog='$PWD/updog.sh'" >> ~/.bashrc
+source ~/.bashrc
 ```
 
 The first run builds `updog-docker:latest`. Later runs reuse the image. Set `UPDOG_DOCKER_BUILD=1` to force a rebuild.

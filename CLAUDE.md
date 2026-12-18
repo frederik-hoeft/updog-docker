@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-Host wrapper around [updog](https://github.com/sc0tfree/updog). Same idea as `whisper.sh` in [openai-whisper-docker](https://github.com/frederik-hoeft/openai-whisper-docker): the shell script is the CLI, the image only holds Python.
+Host wrapper around [updog](https://github.com/sc0tfree/updog): the shell script is the CLI, the image only holds Python.
 
 ## Contract
 
